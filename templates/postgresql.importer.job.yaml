@@ -167,8 +167,10 @@ spec:
 
                 set_signal "restoring:$db"
 
-                # Restore data from pipe (single transaction + strict error handling)
-                psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" --single-transaction -v ON_ERROR_STOP=1 < "$pipe"
+                # Restoration behaviors:
+                #   - "--single-transaction -v ON_ERROR_STOP=1"   => Automatically rollback changes in case of error
+                #   - "LC_ALL=C sed -E [...]"                     => Append CASCADE to DROP statements (avoid restoration crash when an object exist in current database, but not in the backup dump)
+                LC_ALL=C sed -E '/ (CASCADE|RESTRICT);$/! s/^(DROP (SCHEMA|TABLE|VIEW|MATERIALIZED VIEW|SEQUENCE) (IF EXISTS )?[^;]+);$/\1 CASCADE;/' "$pipe" | psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" --single-transaction -v ON_ERROR_STOP=1
                 psql_exit=$?
                 
                 if [ $psql_exit -ne 0 ]; then
